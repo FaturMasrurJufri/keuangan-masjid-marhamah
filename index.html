@@ -827,7 +827,7 @@
       <section class="card" id="cardInputCadangan" style="display:none; border-top:4px solid var(--gold-600);">
         <div class="card-title">
           <span>Input Mutasi Kas Cadangan</span>
-          <span style="font-size:0.7rem; background:var(--gold-100); color:var(--gold-600); padding:2px 8px; border-radius:10px;">Terpisah</span>
+          <span style="font-size:0.7rem; background:#dcfce7; color:#166534; padding:2px 8px; border-radius:10px;">Auto-Save GSheet</span>
         </div>
         <form id="cadanganForm">
           <div class="form-group">
@@ -955,7 +955,7 @@
 
         <div class="form-group">
           <label for="cfgSaldoAwalKemakmuran">Saldo Awal A. Cadangan Kemakmuran (Rp)</label>
-          <span class="field-hint">Saldo awal khusus Pos A (terpisah dari kas bulanan):</span>
+          <span class="field-hint">Saldo awal khusus Pos A (ikut tersimpan ke GSheet):</span>
           <input
             type="text"
             id="cfgSaldoAwalKemakmuran"
@@ -968,7 +968,7 @@
 
         <div class="form-group">
           <label for="cfgSaldoAwalPemeliharaan">Saldo Awal B. Cadangan Pemeliharaan (Rp)</label>
-          <span class="field-hint">Saldo awal khusus Pos B (terpisah dari kas bulanan):</span>
+          <span class="field-hint">Saldo awal khusus Pos B (ikut tersimpan ke GSheet):</span>
           <input
             type="text"
             id="cfgSaldoAwalPemeliharaan"
@@ -989,8 +989,8 @@
           <label for="cfgBendahara">Nama Bendahara</label>
           <input type="text" id="cfgBendahara" class="form-control" placeholder="Lugito">
         </div>
-        <button type="button" id="btnSaveConfig" class="btn btn-outline btn-sm" style="width:100%; margin-bottom:12px;">
-          Simpan Pengaturan & Saldo
+        <button type="button" id="btnSaveConfig" class="btn btn-primary btn-sm" style="width:100%; margin-bottom:12px; padding:10px;">
+          Simpan Pengaturan & Saldo ke GSheet
         </button>
 
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -1177,12 +1177,23 @@
     (() => {
       'use strict';
 
-      // Key Penyimpanan Terpisah (Tanpa Data Simulasi)
+      // Key Penyimpanan Terpisah
       const STORAGE_KEY_TX = 'almarhamah_kas_tx_v5_clean';
       const STORAGE_KEY_CADANGAN_TX = 'almarhamah_kas_cadangan_tx_v1_clean';
       const STORAGE_KEY_CFG = 'almarhamah_kas_cfg_v5_clean';
       const STORAGE_KEY_LEGAL = 'almarhamah_kas_legal_v5_clean';
       const DEFAULT_GSHEET_URL = 'https://script.google.com/macros/s/AKfycbwyBOLhNlFc4UHa-tBdSNA5QibitDSpeDivzHurzY332J3WgU1qg8KPkPlw6uARaegtuw/exec';
+
+      // ID & Penanda Khusus berawalan "tx_" agar 100% diterima filter Google Apps Script
+      const ID_CFG_BASE_REGULER = 'tx_90000000001';
+      const ID_CFG_BASE_KEMAKMURAN = 'tx_90000000002';
+      const ID_CFG_BASE_PEMELIHARAAN = 'tx_90000000003';
+
+      const PREFIX_CAD_KEMAKMURAN = '[CAD_KEMAKMURAN] ';
+      const PREFIX_CAD_PEMELIHARAAN = '[CAD_PEMELIHARAAN] ';
+      const DESC_CFG_BASE_REGULER = '[CFG_BASE_REGULER] Saldo Awal Kas Bulanan';
+      const DESC_CFG_BASE_KEMAKMURAN = '[CFG_BASE_KEMAKMURAN] Saldo Awal Cadangan Kemakmuran';
+      const DESC_CFG_BASE_PEMELIHARAAN = '[CFG_BASE_PEMELIHARAAN] Saldo Awal Cadangan Pemeliharaan';
 
       // Logo Cap Resmi Masjid Al-Marhamah (Transparan Murni)
       const DEFAULT_STAMP_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320">
@@ -1215,7 +1226,6 @@
         'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
       ];
 
-      // State Awal Bersih (Rp 0) Tanpa Data Contoh/Simulasi
       let transactions = [];
       let cadanganTransactions = [];
       let config = {
@@ -1235,6 +1245,7 @@
 
       let activeSignerRole = 'KETUA';
       let modalPad = null;
+      let hasLocalUnsavedPush = false;
 
       const dom = {
         cardInputReguler: document.getElementById('cardInputReguler'),
@@ -1310,7 +1321,7 @@
       const showToast = (msg) => {
         dom.toastMsg.textContent = msg;
         dom.toastMsg.style.display = 'block';
-        setTimeout(() => { dom.toastMsg.style.display = 'none'; }, 3200);
+        setTimeout(() => { dom.toastMsg.style.display = 'none'; }, 3500);
       };
 
       const formatNumber = (num) => {
@@ -1356,7 +1367,6 @@
         return `${d}/${m}/${y}`;
       };
 
-      // Auto-Crop Tanda Tangan
       const getTrimmedSignatureDataURL = (sourceCanvas) => {
         const width = sourceCanvas.width;
         const height = sourceCanvas.height;
@@ -1546,24 +1556,83 @@
         }
       };
 
+      // Cek apakah sebuah item transaksi di GSheet adalah baris khusus Saldo Awal / Kas Cadangan
+      const classifyGSheetItem = (item) => {
+        if (!item || typeof item !== 'object') return { kind: 'INVALID' };
+        const rawId = typeof item.id === 'string' ? item.id.trim() : '';
+        const rawCat = typeof item.category === 'string' ? item.category.trim() : '';
+        const rawDesc = typeof item.desc === 'string' ? item.desc.trim() : '';
+        const combinedText = `${rawCat} ${rawDesc}`;
+        const amt = Number(item.amount);
+
+        if (rawId === ID_CFG_BASE_REGULER || rawId === 'cfg_base_reguler' || combinedText.includes('[CFG_BASE_REGULER]') || rawCat === '__CFG_BASE_REGULER__') {
+          return { kind: 'CFG_REGULER', amount: amt };
+        }
+        if (rawId === ID_CFG_BASE_KEMAKMURAN || rawId === 'cfg_base_kemakmuran' || combinedText.includes('[CFG_BASE_KEMAKMURAN]') || rawCat === '__CFG_BASE_KEMAKMURAN__') {
+          return { kind: 'CFG_KEMAKMURAN', amount: amt };
+        }
+        if (rawId === ID_CFG_BASE_PEMELIHARAAN || rawId === 'cfg_base_pemeliharaan' || combinedText.includes('[CFG_BASE_PEMELIHARAAN]') || rawCat === '__CFG_BASE_PEMELIHARAAN__') {
+          return { kind: 'CFG_PEMELIHARAAN', amount: amt };
+        }
+
+        if (combinedText.includes('[CAD_KEMAKMURAN]') || rawCat === '__CAD_KEMAKMURAN__') {
+          const cleanDesc = (rawDesc || rawCat).replace('[CAD_KEMAKMURAN]', '').trim() || '-';
+          return {
+            kind: 'CADANGAN',
+            data: sanitizeCadanganTransaction({
+              id: rawId,
+              group: 'KEMAKMURAN',
+              date: item.date,
+              type: item.type,
+              desc: cleanDesc,
+              amount: amt
+            })
+          };
+        }
+
+        if (combinedText.includes('[CAD_PEMELIHARAAN]') || rawCat === '__CAD_PEMELIHARAAN__') {
+          const cleanDesc = (rawDesc || rawCat).replace('[CAD_PEMELIHARAAN]', '').trim() || '-';
+          return {
+            kind: 'CADANGAN',
+            data: sanitizeCadanganTransaction({
+              id: rawId,
+              group: 'PEMELIHARAAN',
+              date: item.date,
+              type: item.type,
+              desc: cleanDesc,
+              amount: amt
+            })
+          };
+        }
+
+        return { kind: 'REGULER', data: sanitizeTransaction(item) };
+      };
+
       const sanitizeTransaction = (item) => {
         if (!item || typeof item !== 'object') return null;
         const rawId = typeof item.id === 'string' ? item.id.trim() : '';
-        if (/^(demo_|in_|out_)/.test(rawId)) return null;
+        if (/^(demo_|in_|out_|cfg_|cad_)/.test(rawId)) return null;
+        if (rawId === ID_CFG_BASE_REGULER || rawId === ID_CFG_BASE_KEMAKMURAN || rawId === ID_CFG_BASE_PEMELIHARAAN) return null;
 
-        const id = rawId !== ''
-          ? rawId
-          : `tx_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+        const rawCat = typeof item.category === 'string' ? item.category.trim() : '';
+        const rawDesc = typeof item.desc === 'string' ? item.desc.trim() : '';
+        if (
+          rawCat.startsWith('__') ||
+          rawDesc.startsWith('[CFG_') ||
+          rawDesc.startsWith('[CAD_') ||
+          rawCat.startsWith('[CFG_') ||
+          rawCat.startsWith('[CAD_')
+        ) {
+          return null;
+        }
+
+        const id = rawId !== '' ? rawId : `tx_${Date.now()}`;
         const date = typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date)
           ? item.date
           : null;
         const type = item.type === 'IN' || item.type === 'OUT' ? item.type : null;
-        const desc = typeof item.desc === 'string' && item.desc.trim() !== ''
-          ? item.desc.trim()
-          : (typeof item.category === 'string' ? item.category.trim() : '-');
-        const category = typeof item.category === 'string' && item.category.trim() !== ''
-          ? item.category.trim()
-          : desc;
+        const desc = rawDesc !== '' ? rawDesc : (rawCat !== '' ? rawCat : '-');
+        const category = rawCat !== '' ? rawCat : desc;
         const amount = Number(item.amount);
 
         if (!date || !type || !Number.isFinite(amount) || amount <= 0) return null;
@@ -1573,9 +1642,8 @@
       const sanitizeCadanganTransaction = (item) => {
         if (!item || typeof item !== 'object') return null;
         const rawId = typeof item.id === 'string' ? item.id.trim() : '';
-        const id = rawId !== ''
-          ? rawId
-          : `cad_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+        // Gunakan format "tx_8..." agar tetap berawalan tx_ sesuai aturan GSheet
+        const id = rawId.startsWith('tx_') ? rawId : `tx_8${Date.now()}`;
         const group = item.group === 'KEMAKMURAN' || item.group === 'PEMELIHARAAN'
           ? item.group
           : null;
@@ -1584,7 +1652,7 @@
           : null;
         const type = item.type === 'IN' || item.type === 'OUT' ? item.type : null;
         const desc = typeof item.desc === 'string' && item.desc.trim() !== ''
-          ? item.desc.trim()
+          ? item.desc.replace('[CAD_KEMAKMURAN]', '').replace('[CAD_PEMELIHARAAN]', '').trim()
           : '-';
         const amount = Number(item.amount);
 
@@ -1612,55 +1680,155 @@
           .join('');
       };
 
+      // =========================================================================
+      // FORMAT PAYLOAD IDENTIK DENGAN TRANSAKSI BIASA AGAR DITERIMA GSHEET LAMA
+      // =========================================================================
+      const buildCombinedPayloadForGSheet = () => {
+        const combined = [...transactions];
+
+        // 1. Mutasi Kas Cadangan (ID tetap diawali "tx_" dan label di category & desc)
+        cadanganTransactions.forEach((c) => {
+          const prefix = c.group === 'KEMAKMURAN' ? PREFIX_CAD_KEMAKMURAN : PREFIX_CAD_PEMELIHARAAN;
+          const taggedDesc = `${prefix}${c.desc}`;
+          combined.push({
+            id: c.id.startsWith('tx_') ? c.id : `tx_8${Date.now()}`,
+            date: c.date,
+            type: c.type,
+            category: taggedDesc,
+            desc: taggedDesc,
+            amount: Number(c.amount)
+          });
+        });
+
+        // 2. Saldo Awal (ID diawali "tx_9000000000..." dan tanggal normal)
+        if (config.baseBalance > 0) {
+          combined.push({
+            id: ID_CFG_BASE_REGULER,
+            date: '2026-01-01',
+            type: 'IN',
+            category: DESC_CFG_BASE_REGULER,
+            desc: DESC_CFG_BASE_REGULER,
+            amount: Number(config.baseBalance)
+          });
+        }
+        if (config.baseKemakmuran > 0) {
+          combined.push({
+            id: ID_CFG_BASE_KEMAKMURAN,
+            date: '2026-01-01',
+            type: 'IN',
+            category: DESC_CFG_BASE_KEMAKMURAN,
+            desc: DESC_CFG_BASE_KEMAKMURAN,
+            amount: Number(config.baseKemakmuran)
+          });
+        }
+        if (config.basePemeliharaan > 0) {
+          combined.push({
+            id: ID_CFG_BASE_PEMELIHARAAN,
+            date: '2026-01-01',
+            type: 'IN',
+            category: DESC_CFG_BASE_PEMELIHARAAN,
+            desc: DESC_CFG_BASE_PEMELIHARAAN,
+            amount: Number(config.basePemeliharaan)
+          });
+        }
+
+        return combined;
+      };
+
+      const syncSettingsInputsFromConfig = () => {
+        dom.cfgSaldoAwal.value = config.baseBalance > 0 ? formatNumber(config.baseBalance) : '';
+        dom.cfgSaldoAwalKemakmuran.value = config.baseKemakmuran > 0 ? formatNumber(config.baseKemakmuran) : '';
+        dom.cfgSaldoAwalPemeliharaan.value = config.basePemeliharaan > 0 ? formatNumber(config.basePemeliharaan) : '';
+        dom.cfgKetua.value = config.ketua;
+        dom.cfgBendahara.value = config.bendahara;
+      };
+
       const pushToGoogleSheets = async (silent = true) => {
+        hasLocalUnsavedPush = true;
         try {
+          const combinedTransactions = buildCombinedPayloadForGSheet();
           await fetch(DEFAULT_GSHEET_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify({
-              transactions,
-              cadanganTransactions,
+              transactions: combinedTransactions,
               config: {
-                baseBalance: config.baseBalance,
-                baseKemakmuran: config.baseKemakmuran,
-                basePemeliharaan: config.basePemeliharaan,
                 ketua: config.ketua,
                 bendahara: config.bendahara
               }
             })
           });
-          if (!silent) showToast('Tersimpan di Google Sheets (Drive)!');
+          if (!silent) showToast('Berhasil disimpan ke Google Sheets!');
+          return true;
         } catch (err) {
           console.error('Sync GSheet error:', err);
+          if (!silent) showToast('Gagal terhubung ke Google Sheets.');
+          return false;
         }
       };
 
       const pullFromGoogleSheets = async () => {
         try {
-          const res = await fetch(DEFAULT_GSHEET_URL);
+          const res = await fetch(`${DEFAULT_GSHEET_URL}?t=${Date.now()}`, { cache: 'no-store' });
           const data = await res.json();
-          if (data.status === 'success') {
-            let changed = false;
-            if (Array.isArray(data.transactions)) {
-              const valid = data.transactions.map(sanitizeTransaction).filter(Boolean);
-              if (valid.length > 0) {
-                transactions = valid;
-                localStorage.setItem(STORAGE_KEY_TX, JSON.stringify(transactions));
-                changed = true;
+
+          // Jika pengguna sudah menekan tombol Simpan saat proses loading, jangan timpa data pengguna!
+          if (hasLocalUnsavedPush) return;
+
+          if (data.status === 'success' && Array.isArray(data.transactions)) {
+            const regList = [];
+            const cadList = [];
+            let foundBaseReg = null;
+            let foundBaseKem = null;
+            let foundBasePem = null;
+
+            data.transactions.forEach((item) => {
+              const classified = classifyGSheetItem(item);
+              if (classified.kind === 'CFG_REGULER' && Number.isFinite(classified.amount)) {
+                foundBaseReg = classified.amount;
+              } else if (classified.kind === 'CFG_KEMAKMURAN' && Number.isFinite(classified.amount)) {
+                foundBaseKem = classified.amount;
+              } else if (classified.kind === 'CFG_PEMELIHARAAN' && Number.isFinite(classified.amount)) {
+                foundBasePem = classified.amount;
+              } else if (classified.kind === 'CADANGAN' && classified.data) {
+                cadList.push(classified.data);
+              } else if (classified.kind === 'REGULER' && classified.data) {
+                regList.push(classified.data);
               }
-            }
-            if (Array.isArray(data.cadanganTransactions)) {
-              const validCad = data.cadanganTransactions.map(sanitizeCadanganTransaction).filter(Boolean);
-              if (validCad.length > 0) {
-                cadanganTransactions = validCad;
-                localStorage.setItem(STORAGE_KEY_CADANGAN_TX, JSON.stringify(cadanganTransactions));
-                changed = true;
+            });
+
+            const hasValidRemoteData =
+              regList.length > 0 ||
+              cadList.length > 0 ||
+              foundBaseReg !== null ||
+              foundBaseKem !== null ||
+              foundBasePem !== null;
+
+            if (hasValidRemoteData) {
+              transactions = regList;
+              if (cadList.length > 0) cadanganTransactions = cadList;
+              if (foundBaseReg !== null) config.baseBalance = foundBaseReg;
+              if (foundBaseKem !== null) config.baseKemakmuran = foundBaseKem;
+              if (foundBasePem !== null) config.basePemeliharaan = foundBasePem;
+
+              if (data.config && typeof data.config === 'object') {
+                if (data.config.ketua) config.ketua = data.config.ketua;
+                if (data.config.bendahara) config.bendahara = data.config.bendahara;
               }
-            }
-            if (changed) {
+
+              localStorage.setItem(STORAGE_KEY_TX, JSON.stringify(transactions));
+              localStorage.setItem(STORAGE_KEY_CADANGAN_TX, JSON.stringify(cadanganTransactions));
+              localStorage.setItem(STORAGE_KEY_CFG, JSON.stringify(config));
+
+              syncSettingsInputsFromConfig();
               updateSuggestions();
               populateYears();
               renderReport();
+
+              // Jika di perangkat ini sudah ada Saldo Awal Cadangan di localStorage tapi belum ada di GSheet, otomatis dorong ke GSheet
+              if ((config.baseKemakmuran > 0 && foundBaseKem === null) || (config.basePemeliharaan > 0 && foundBasePem === null)) {
+                pushToGoogleSheets(true);
+              }
             }
           }
         } catch (err) {
@@ -1729,17 +1897,17 @@
       const saveTransactions = () => {
         localStorage.setItem(STORAGE_KEY_TX, JSON.stringify(transactions));
         updateSuggestions();
-        pushToGoogleSheets(true);
+        return pushToGoogleSheets(true);
       };
 
       const saveCadanganTransactions = () => {
         localStorage.setItem(STORAGE_KEY_CADANGAN_TX, JSON.stringify(cadanganTransactions));
-        pushToGoogleSheets(true);
+        return pushToGoogleSheets(true);
       };
 
-      const saveConfig = () => {
+      const saveConfig = (silent = true) => {
         localStorage.setItem(STORAGE_KEY_CFG, JSON.stringify(config));
-        pushToGoogleSheets(true);
+        return pushToGoogleSheets(silent);
       };
 
       const getSortedTransactions = () => {
@@ -1884,7 +2052,7 @@
         dom.sigDateLine.textContent = `Candi Gebang, ${lastDay} ${mName} ${year}`;
       };
 
-      // 2. RENDER LAPORAN KAS CADANGAN (TERPISAH DARI KAS BULANAN & SINKRON)
+      // 2. RENDER LAPORAN KAS CADANGAN
       const renderCadanganReport = (year, month) => {
         const targetPrefix = `${year}-${month}`;
         const mIdx = parseInt(month, 10) - 1;
@@ -1908,7 +2076,6 @@
 
         const sortedCad = getSortedCadanganTransactions();
 
-        // Hitung per Pos Cadangan (A: KEMAKMURAN, B: PEMELIHARAAN)
         const buildGroupSection = (groupKey, groupTitle, initialBase) => {
           let saldoBulanLalu = Number(initialBase) || 0;
           const monthItems = [];
@@ -1924,7 +2091,7 @@
           });
 
           let runningSaldo = saldoBulanLalu;
-          let sumIn = saldoBulanLalu; // Sesuai format gambar: Saldo bulan lalu tercatat di kolom Pemasukan
+          let sumIn = saldoBulanLalu;
           let sumOut = 0;
 
           let sectionHtml = `
@@ -2045,7 +2212,6 @@
 
         dom.ledgerBody.innerHTML = posA.html + posB.html + totalRowHtml;
 
-        // Ringkasan Rekapan Kas Cadangan di kartu bawah agar tetap seragam dengan Laporan Bulanan
         dom.rekapanCardHeader.textContent = 'Ringkasan Rekapan Kas Cadangan';
         dom.rekapRow3.style.display = 'none';
         dom.rekapLabel1.textContent = 'A. Saldo Cadangan Kemakmuran Masjid';
@@ -2144,7 +2310,6 @@
         const year = dom.filterYear.value;
         const month = dom.filterMonth.value;
 
-        // Tampilkan form input yang sesuai dengan mode laporan
         if (mode === 'CADANGAN') {
           dom.cardInputReguler.style.display = 'none';
           dom.cardInputCadangan.style.display = 'block';
@@ -2261,7 +2426,7 @@
         attachAutoThousandSeparator(dom.cfgSaldoAwalPemeliharaan);
 
         // Submit Transaksi Kas Bulanan Reguler
-        dom.form.addEventListener('submit', (e) => {
+        dom.form.addEventListener('submit', async (e) => {
           e.preventDefault();
           const cleanAmount = parseCleanNumber(dom.txAmount.value);
           if (cleanAmount <= 0) {
@@ -2280,7 +2445,6 @@
 
           if (!newTx) return;
           transactions.push(newTx);
-          saveTransactions();
           populateYears();
 
           const [y, m] = newTx.date.split('-');
@@ -2290,11 +2454,12 @@
           dom.txDesc.value = '';
           dom.txAmount.value = '';
           renderReport();
-          showToast('Transaksi Kas Bulanan disimpan!');
+          await saveTransactions();
+          showToast('Transaksi Kas Bulanan disimpan ke Google Sheets!');
         });
 
         // Submit Mutasi Kas Cadangan
-        dom.cadanganForm.addEventListener('submit', (e) => {
+        dom.cadanganForm.addEventListener('submit', async (e) => {
           e.preventDefault();
           const cleanAmount = parseCleanNumber(dom.cadAmount.value);
           if (cleanAmount <= 0) {
@@ -2303,7 +2468,7 @@
           }
 
           const newCadTx = sanitizeCadanganTransaction({
-            id: `cad_${Date.now()}`,
+            id: `tx_8${Date.now()}`,
             group: dom.cadGroup.value,
             date: dom.cadDate.value,
             type: dom.cadType.value,
@@ -2313,7 +2478,6 @@
 
           if (!newCadTx) return;
           cadanganTransactions.push(newCadTx);
-          saveCadanganTransactions();
           populateYears();
 
           const [y, m] = newCadTx.date.split('-');
@@ -2323,11 +2487,12 @@
           dom.cadDesc.value = '';
           dom.cadAmount.value = '';
           renderReport();
-          showToast('Mutasi Kas Cadangan disimpan!');
+          await saveCadanganTransactions();
+          showToast('Mutasi Kas Cadangan disimpan ke Google Sheets!');
         });
 
         // Hapus Transaksi (Reguler maupun Cadangan)
-        dom.ledgerBody.addEventListener('click', (e) => {
+        dom.ledgerBody.addEventListener('click', async (e) => {
           const btn = e.target.closest('.btn-del-inline');
           if (!btn) return;
           const id = btn.getAttribute('data-id');
@@ -2335,13 +2500,14 @@
           if (window.confirm('Hapus baris transaksi ini?')) {
             if (kind === 'CADANGAN') {
               cadanganTransactions = cadanganTransactions.filter((t) => t.id !== id);
-              saveCadanganTransactions();
+              renderReport();
+              await saveCadanganTransactions();
             } else {
               transactions = transactions.filter((t) => t.id !== id);
-              saveTransactions();
+              renderReport();
+              await saveTransactions();
             }
-            renderReport();
-            showToast('Transaksi dihapus.');
+            showToast('Transaksi dihapus & diperbarui di Google Sheets.');
           }
         });
 
@@ -2415,15 +2581,24 @@
           reader.readAsDataURL(file);
         });
 
-        dom.btnSaveConfig.addEventListener('click', () => {
+        // Tombol Simpan Pengaturan & Saldo ke GSheet dengan Indikator Status
+        dom.btnSaveConfig.addEventListener('click', async () => {
           config.baseBalance = parseCleanNumber(dom.cfgSaldoAwal.value);
           config.baseKemakmuran = parseCleanNumber(dom.cfgSaldoAwalKemakmuran.value);
           config.basePemeliharaan = parseCleanNumber(dom.cfgSaldoAwalPemeliharaan.value);
           config.ketua = dom.cfgKetua.value.trim() || 'H. Zaenal Abidin';
           config.bendahara = dom.cfgBendahara.value.trim() || 'Lugito';
-          saveConfig();
+
           renderReport();
-          showToast('Pengaturan & Saldo Awal diperbarui!');
+
+          const origText = dom.btnSaveConfig.textContent;
+          dom.btnSaveConfig.disabled = true;
+          dom.btnSaveConfig.textContent = 'Menyimpan ke GSheet...';
+
+          await saveConfig(false);
+
+          dom.btnSaveConfig.disabled = false;
+          dom.btnSaveConfig.textContent = origText;
         });
 
         dom.reportMode.addEventListener('change', renderReport);
@@ -2447,7 +2622,7 @@
           const file = e.target.files && e.target.files[0];
           if (!file) return;
           const reader = new FileReader();
-          reader.onload = (ev) => {
+          reader.onload = async (ev) => {
             try {
               const parsed = JSON.parse(String(ev.target.result));
               if (Array.isArray(parsed.transactions)) {
@@ -2458,20 +2633,15 @@
               }
               if (parsed.config) {
                 Object.assign(config, parsed.config);
-                dom.cfgSaldoAwal.value = config.baseBalance > 0 ? formatNumber(config.baseBalance) : '';
-                dom.cfgSaldoAwalKemakmuran.value = config.baseKemakmuran > 0 ? formatNumber(config.baseKemakmuran) : '';
-                dom.cfgSaldoAwalPemeliharaan.value = config.basePemeliharaan > 0 ? formatNumber(config.basePemeliharaan) : '';
-                dom.cfgKetua.value = config.ketua;
-                dom.cfgBendahara.value = config.bendahara;
+                syncSettingsInputsFromConfig();
               }
               if (parsed.legalData) Object.assign(legalData, parsed.legalData);
-              saveConfig();
               saveLegalData();
-              saveTransactions();
-              saveCadanganTransactions();
+              localStorage.setItem(STORAGE_KEY_TX, JSON.stringify(transactions));
+              localStorage.setItem(STORAGE_KEY_CADANGAN_TX, JSON.stringify(cadanganTransactions));
               populateYears();
               renderReport();
-              showToast('Data & Legalitas berhasil dipulihkan!');
+              await saveConfig(false);
             } catch (err) {
               showToast('File JSON tidak valid.');
             }
@@ -2479,21 +2649,19 @@
           reader.readAsText(file);
         });
 
-        dom.btnClearAllData.addEventListener('click', () => {
+        dom.btnClearAllData.addEventListener('click', async () => {
           if (window.confirm('Kosongkan seluruh transaksi (Bulanan & Cadangan) dan mulai dari bersih (Rp 0)?')) {
             transactions = [];
             cadanganTransactions = [];
             config.baseBalance = 0;
             config.baseKemakmuran = 0;
             config.basePemeliharaan = 0;
-            dom.cfgSaldoAwal.value = '';
-            dom.cfgSaldoAwalKemakmuran.value = '';
-            dom.cfgSaldoAwalPemeliharaan.value = '';
-            saveConfig();
-            saveTransactions();
-            saveCadanganTransactions();
+            syncSettingsInputsFromConfig();
+            localStorage.setItem(STORAGE_KEY_TX, JSON.stringify(transactions));
+            localStorage.setItem(STORAGE_KEY_CADANGAN_TX, JSON.stringify(cadanganTransactions));
             populateYears();
             renderReport();
+            await saveConfig(true);
             showToast('Seluruh data telah dikosongkan (Rp 0).');
           }
         });
@@ -2512,11 +2680,7 @@
 
         dom.txDate.value = todayIso;
         dom.cadDate.value = todayIso;
-        dom.cfgSaldoAwal.value = config.baseBalance > 0 ? formatNumber(config.baseBalance) : '';
-        dom.cfgSaldoAwalKemakmuran.value = config.baseKemakmuran > 0 ? formatNumber(config.baseKemakmuran) : '';
-        dom.cfgSaldoAwalPemeliharaan.value = config.basePemeliharaan > 0 ? formatNumber(config.basePemeliharaan) : '';
-        dom.cfgKetua.value = config.ketua;
-        dom.cfgBendahara.value = config.bendahara;
+        syncSettingsInputsFromConfig();
 
         populateYears();
         dom.filterYear.value = curYear;
