@@ -736,27 +736,291 @@
       display: none !important;
     }
 
+    /* ==========================================================================
+       MODE RAPAT KHUSUS EKSPOR PDF (MUAT 1 HALAMAN A4 LEBIH BANYAK BARIS)
+       ========================================================================== */
+    #printableReport.pdf-compact {
+      padding: 18px 26px;
+      border-top-width: 6px;
+      border-bottom-width: 4px;
+      border-radius: 0;
+      box-shadow: none;
+    }
+
+    #printableReport.pdf-compact .kop-header {
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+    }
+
+    #printableReport.pdf-compact .kop-badge {
+      font-size: 0.7rem;
+      padding: 2px 12px;
+      margin-bottom: 4px;
+    }
+
+    #printableReport.pdf-compact .kop-header h2 {
+      font-size: 1.55rem;
+      margin-bottom: 2px;
+    }
+
+    #printableReport.pdf-compact .kop-header .sub-kop {
+      font-size: 0.86rem;
+    }
+
+    #printableReport.pdf-compact .report-title-bar {
+      padding: 7px 12px;
+      font-size: 0.88rem;
+    }
+
+    #printableReport.pdf-compact .ledger-table {
+      font-size: 0.77rem;
+      line-height: 1.25;
+    }
+
+    #printableReport.pdf-compact .ledger-table th,
+    #printableReport.pdf-compact .ledger-table td {
+      padding: 3px 8px;
+    }
+
+    #printableReport.pdf-compact .ledger-table thead .col-headers th {
+      padding: 6px 6px;
+      font-size: 0.75rem;
+    }
+
+    #printableReport.pdf-compact .cadangan-group-row td {
+      padding: 5px 10px;
+      font-size: 0.78rem;
+    }
+
+    #printableReport.pdf-compact .cadangan-total-row td {
+      padding: 6px 8px;
+      font-size: 0.82rem;
+    }
+
+    #printableReport.pdf-compact .footer-section {
+      margin-top: 12px;
+      gap: 8px;
+    }
+
+    #printableReport.pdf-compact .rekapan-card-header {
+      padding: 5px 12px;
+      font-size: 0.78rem;
+    }
+
+    #printableReport.pdf-compact .rekapan-table {
+      font-size: 0.8rem;
+      line-height: 1.25;
+    }
+
+    #printableReport.pdf-compact .rekapan-table td {
+      padding: 4px 12px;
+    }
+
+    #printableReport.pdf-compact .rekapan-highlight td {
+      padding: 6px 12px;
+      font-size: 0.86rem;
+    }
+
+    #printableReport.pdf-compact .legalization-area {
+      margin-top: 4px;
+    }
+
+    #printableReport.pdf-compact .sig-date-text {
+      font-size: 0.83rem;
+      margin-bottom: 4px;
+    }
+
+    #printableReport.pdf-compact .sig-stamp-grid {
+      min-height: 120px;
+    }
+
+    #printableReport.pdf-compact .sig-block {
+      font-size: 0.84rem;
+    }
+
+    #printableReport.pdf-compact .sig-role {
+      margin-bottom: 2px;
+    }
+
+    #printableReport.pdf-compact .sig-image-holder {
+      width: 200px;
+      height: 76px;
+      margin: 2px 0;
+      padding: 2px;
+    }
+
+    #printableReport.pdf-compact .sig-image-holder img {
+      max-width: 190px;
+      max-height: 70px;
+    }
+
+    #printableReport.pdf-compact .center-stamp-holder {
+      height: 112px;
+    }
+
+    #printableReport.pdf-compact .stamp-img-preview {
+      width: 112px;
+      height: 112px;
+    }
+
+    #printableReport.pdf-compact .sig-name {
+      font-size: 0.88rem;
+    }
+
+    /* ==========================================================================
+       MODE CETAK PRINTOUT A4 RAPAT & ANTI POTONG TANDA TANGAN
+       ========================================================================== */
+    @page {
+      size: A4 portrait;
+      margin: 7mm 8mm;
+    }
+
     @media print {
       body {
         background: #fff;
         padding: 0;
+        line-height: 1.25;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
       }
-      .no-print, .app-banner, .sidebar, .toolbar, .sig-modal-overlay {
+      .no-print, .app-banner, .sidebar, .toolbar, .sig-modal-overlay, #toastMsg {
         display: none !important;
       }
       .main-layout {
         display: block;
         padding: 0;
         margin: 0;
+        max-width: none;
       }
       .report-scroll-wrapper {
         overflow: visible;
+        padding: 0;
       }
       #printableReport {
         width: 100%;
         min-width: 0;
+        margin: 0;
+        padding: 10px 14px;
+        border-radius: 0;
         box-shadow: none;
-        padding: 10px;
+        border-top-width: 5px;
+        border-bottom-width: 4px;
+      }
+      .kop-header {
+        padding-bottom: 8px;
+        margin-bottom: 10px;
+      }
+      .kop-badge {
+        font-size: 0.68rem;
+        padding: 2px 12px;
+        margin-bottom: 3px;
+      }
+      .kop-header h2 {
+        font-size: 1.45rem;
+        margin-bottom: 2px;
+      }
+      .kop-header .sub-kop {
+        font-size: 0.82rem;
+      }
+      .report-title-bar {
+        padding: 6px 10px;
+        font-size: 0.84rem;
+      }
+      .ledger-table {
+        font-size: 0.74rem;
+        line-height: 1.22;
+      }
+      .ledger-table thead {
+        display: table-header-group;
+      }
+      .ledger-table tr {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      .ledger-table th,
+      .ledger-table td {
+        padding: 2.5px 7px;
+      }
+      .ledger-table thead .col-headers th {
+        padding: 5px 6px;
+        font-size: 0.72rem;
+      }
+      .cadangan-group-row td {
+        padding: 4px 8px;
+        font-size: 0.76rem;
+      }
+      .cadangan-total-row td {
+        padding: 5px 8px;
+        font-size: 0.8rem;
+      }
+      .col-date {
+        width: 78px;
+      }
+      .col-amount {
+        width: 118px;
+      }
+      .footer-section {
+        margin-top: 10px;
+        gap: 6px;
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      .rekapan-card {
+        width: 400px;
+      }
+      .rekapan-card-header {
+        padding: 4px 10px;
+        font-size: 0.74rem;
+      }
+      .rekapan-table {
+        font-size: 0.78rem;
+      }
+      .rekapan-table td {
+        padding: 3.5px 10px;
+      }
+      .rekapan-highlight td {
+        padding: 5px 10px;
+        font-size: 0.84rem;
+      }
+      .legalization-area {
+        margin-top: 4px;
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      .sig-date-text {
+        font-size: 0.8rem;
+        padding-right: 28px;
+        margin-bottom: 4px;
+      }
+      .sig-stamp-grid {
+        min-height: 110px;
+        grid-template-columns: 1fr 170px 1fr;
+      }
+      .sig-block {
+        font-size: 0.8rem;
+      }
+      .sig-role {
+        margin-bottom: 2px;
+      }
+      .sig-image-holder {
+        width: 185px;
+        height: 68px;
+        margin: 2px 0;
+        padding: 2px;
+      }
+      .sig-image-holder img {
+        max-width: 175px;
+        max-height: 64px;
+      }
+      .center-stamp-holder {
+        height: 100px;
+      }
+      .stamp-img-preview {
+        width: 100px;
+        height: 100px;
+      }
+      .sig-name {
+        font-size: 0.84rem;
       }
       .no-export {
         display: none !important;
@@ -1642,7 +1906,6 @@
       const sanitizeCadanganTransaction = (item) => {
         if (!item || typeof item !== 'object') return null;
         const rawId = typeof item.id === 'string' ? item.id.trim() : '';
-        // Gunakan format "tx_8..." agar tetap berawalan tx_ sesuai aturan GSheet
         const id = rawId.startsWith('tx_') ? rawId : `tx_8${Date.now()}`;
         const group = item.group === 'KEMAKMURAN' || item.group === 'PEMELIHARAAN'
           ? item.group
@@ -1686,7 +1949,6 @@
       const buildCombinedPayloadForGSheet = () => {
         const combined = [...transactions];
 
-        // 1. Mutasi Kas Cadangan (ID tetap diawali "tx_" dan label di category & desc)
         cadanganTransactions.forEach((c) => {
           const prefix = c.group === 'KEMAKMURAN' ? PREFIX_CAD_KEMAKMURAN : PREFIX_CAD_PEMELIHARAAN;
           const taggedDesc = `${prefix}${c.desc}`;
@@ -1700,7 +1962,6 @@
           });
         });
 
-        // 2. Saldo Awal (ID diawali "tx_9000000000..." dan tanggal normal)
         if (config.baseBalance > 0) {
           combined.push({
             id: ID_CFG_BASE_REGULER,
@@ -1772,7 +2033,6 @@
           const res = await fetch(`${DEFAULT_GSHEET_URL}?t=${Date.now()}`, { cache: 'no-store' });
           const data = await res.json();
 
-          // Jika pengguna sudah menekan tombol Simpan saat proses loading, jangan timpa data pengguna!
           if (hasLocalUnsavedPush) return;
 
           if (data.status === 'success' && Array.isArray(data.transactions)) {
@@ -1825,7 +2085,6 @@
               populateYears();
               renderReport();
 
-              // Jika di perangkat ini sudah ada Saldo Awal Cadangan di localStorage tapi belum ada di GSheet, otomatis dorong ke GSheet
               if ((config.baseKemakmuran > 0 && foundBaseKem === null) || (config.basePemeliharaan > 0 && foundBasePem === null)) {
                 pushToGoogleSheets(true);
               }
@@ -2376,44 +2635,93 @@
       const exportToPdf = async () => {
         try {
           dom.btnExportPdf.disabled = true;
-          dom.printableReport.classList.add('exporting');
-          showToast('Menyusun dokumen PDF...');
+          dom.printableReport.classList.add('exporting', 'pdf-compact');
+          showToast('Menyusun dokumen PDF rapat (A4)...');
+
+          // Beri jeda 1 frame agar CSS rapat diterapkan sebelum capture
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
           const canvas = await window.html2canvas(dom.printableReport, {
-            scale: 2,
+            scale: 2.2,
             backgroundColor: '#ffffff',
             windowWidth: 1080,
             useCORS: true
           });
 
-          const imgData = canvas.toDataURL('image/jpeg', 0.95);
           const { jsPDF } = window.jspdf;
           const pdf = new jsPDF('p', 'mm', 'a4');
           const pageWidth = pdf.internal.pageSize.getWidth();
           const pageHeight = pdf.internal.pageSize.getHeight();
-          const margin = 8;
-          const usableWidth = pageWidth - margin * 2;
-          const imgHeight = (canvas.height * usableWidth) / canvas.width;
+          const marginX = 7;
+          const marginY = 7;
+          const usableWidth = pageWidth - marginX * 2;
+          const usableHeight = pageHeight - marginY * 2;
 
-          let heightLeft = imgHeight;
-          let position = margin;
+          const imgHeightAtFullWidth = (canvas.height * usableWidth) / canvas.width;
 
-          pdf.addImage(imgData, 'JPEG', margin, position, usableWidth, imgHeight);
-          heightLeft -= (pageHeight - margin * 2);
+          // 1. Pas alami di 1 halaman A4
+          if (imgHeightAtFullWidth <= usableHeight) {
+            const imgData = canvas.toDataURL('image/jpeg', 0.95);
+            pdf.addImage(imgData, 'JPEG', marginX, marginY, usableWidth, imgHeightAtFullWidth);
+          }
+          // 2. Kelebihan tipis (hingga 38% halaman — mis. 1-5 baris atau tanda tangan): otomatis skala pas 1 halaman A4
+          else if (imgHeightAtFullWidth <= usableHeight * 1.38) {
+            const imgData = canvas.toDataURL('image/jpeg', 0.95);
+            const fittedHeight = usableHeight;
+            const fittedWidth = (canvas.width * fittedHeight) / canvas.height;
+            const xOffset = (pageWidth - fittedWidth) / 2;
+            pdf.addImage(imgData, 'JPEG', xOffset, marginY, fittedWidth, fittedHeight);
+          }
+          // 3. Laporan sangat panjang: potong rapi per halaman dengan margin atas & bawah bersih
+          else {
+            const pageCanvasHeight = Math.floor((canvas.width * usableHeight) / usableWidth);
+            let renderedY = 0;
+            let pageIndex = 0;
 
-          while (heightLeft > 0) {
-            position = heightLeft - imgHeight + margin;
-            pdf.addPage();
-            pdf.addImage(imgData, 'JPEG', margin, position, usableWidth, imgHeight);
-            heightLeft -= (pageHeight - margin * 2);
+            while (renderedY < canvas.height) {
+              const sliceHeight = Math.min(pageCanvasHeight, canvas.height - renderedY);
+              const sliceCanvas = document.createElement('canvas');
+              sliceCanvas.width = canvas.width;
+              sliceCanvas.height = sliceHeight;
+
+              const sliceCtx = sliceCanvas.getContext('2d');
+              sliceCtx.fillStyle = '#ffffff';
+              sliceCtx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
+              sliceCtx.drawImage(
+                canvas,
+                0,
+                renderedY,
+                canvas.width,
+                sliceHeight,
+                0,
+                0,
+                canvas.width,
+                sliceHeight
+              );
+
+              if (pageIndex > 0) pdf.addPage();
+              const sliceImgHeightMm = (sliceHeight * usableWidth) / canvas.width;
+              pdf.addImage(
+                sliceCanvas.toDataURL('image/jpeg', 0.95),
+                'JPEG',
+                marginX,
+                marginY,
+                usableWidth,
+                sliceImgHeightMm
+              );
+
+              renderedY += sliceHeight;
+              pageIndex += 1;
+            }
           }
 
           pdf.save(`Laporan_Kas_AlMarhamah_${getExportFilenameSuffix()}.pdf`);
           showToast('File PDF berhasil diunduh!');
         } catch (err) {
+          console.error('PDF export error:', err);
           showToast('Gagal membuat PDF.');
         } finally {
-          dom.printableReport.classList.remove('exporting');
+          dom.printableReport.classList.remove('exporting', 'pdf-compact');
           dom.btnExportPdf.disabled = false;
         }
       };
